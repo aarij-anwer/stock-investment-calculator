@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-CA">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Pick a mix of funds and see how many whole or fractional shares of each to buy, in Canadian dollars at current prices."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f766e'/><g fill='white'><rect x='7' y='17' width='4.5' height='8' rx='1'/><rect x='13.75' y='12' width='4.5' height='13' rx='1'/><rect x='20.5' y='7' width='4.5' height='18' rx='1'/></g></svg>"
+    />
+    <title>Smart Portfolio Allocator · Shares to buy in CAD</title>
+    <link rel="canonical" href="https://smartportfolio.pages.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_CA" />
+    <meta property="og:url" content="https://smartportfolio.pages.dev/" />
+    <meta property="og:title" content="Smart Portfolio Allocator · Shares to buy in CAD" />
+    <meta property="og:description" content="Pick a mix of funds and see how many whole or fractional shares of each to buy, in Canadian dollars at current prices." />
+    <meta property="og:image" content="https://smartportfolio.pages.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Smart Portfolio Allocator" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://rrsptopup.pages.dev/" />
+    <!--
+      The RRSP calculator passes a refund along as #amount=2500. This takes it off the
+      address before the Google tag below can record it, so it has to stay first.
+    -->
+    <script>
+      (function () {
+        if (location.hash.indexOf("#amount=") !== 0) return;
+        var amount = Number(location.hash.slice(8));
+        if (amount > 0 && amount < 1e9) window.amountFromRrsp = amount;
+        history.replaceState(null, "", location.pathname + location.search);
+      })();
+    </script>
+    <!-- Google Tag Manager -->
+    <script>
+      (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+      new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+      j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+      'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+      })(window,document,'script','dataLayer','GTM-5X9HT93G');
+    </script>
+  </head>
+  <body>
+    <noscript>
+      <iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5X9HT93G" height="0" width="0" style="display:none;visibility:hidden"></iframe>
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

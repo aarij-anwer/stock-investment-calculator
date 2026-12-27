@@ -1,26 +1,18 @@
-// Shared types for allocator
+export type Currency = "USD" | "CAD";
 
-export type Currency = 'USD' | 'CAD';
-
-export type Row = {
+export interface Row {
   symbol: string;
   weightPct: number;
-  resolved?: string;
-  currency?: Currency;
-  price?: number;
-};
+}
 
-export type TickerInput = {
-  symbol: string;
-  currency: Currency;
+/** What /api/quote returns for a symbol it can price. */
+export interface Quote {
+  /** The listing that was found, such as XEQT.TO for XEQT. */
+  resolved: string;
   price: number;
-  weightPct: number;
-};
+  currency: Currency;
+}
 
-export type FetchState = 'idle' | 'loading' | 'ok' | 'error';
-
-export type AllocationResult = {
-  shares: Record<string, number>;
-  spent: number; // in CAD
-  leftover: number; // in CAD
-};
+/** A symbol with no entry yet is still loading. */
+export type QuoteState = { status: "ok"; quote: Quote } | { status: "error"; message: string };
+export type Quotes = Record<string, QuoteState>;

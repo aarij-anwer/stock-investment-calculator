@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Smart Portfolio Allocator
 
-## Getting Started
+**[smartportfolio.pages.dev](https://smartportfolio.pages.dev/)**
 
-First, run the development server:
+Enter an amount in Canadian dollars, pick a mix of funds, and see how many whole or fractional shares of each to buy.
+
+Sister site: [RRSP Refund Calculator](https://github.com/aarij-anwer/rrsp-refund-calculator), at [rrsptopup.pages.dev](https://rrsptopup.pages.dev/). It can pass a refund here as the amount to invest.
+
+The site uses Google Analytics to measure visits and basic interactions, but the amount you enter is not sent. Custom portfolios are saved in your browser. Symbols are sent to the price service to look them up.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`pnpm dev` uses the deployed site's prices. `pnpm preview` builds the site and runs the price functions locally too. `pnpm test` runs the tests, and `pnpm build` typechecks and builds to `dist/`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`src/shared/` is copied from the RRSP repo. Make changes there first, then copy the folder here.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## How shares are worked out
 
-## Learn More
+- Nothing is shown until every holding with a percentage has a price.
+- Whole shares are rounded down. Leftover cash then buys at most one more of each holding, starting with the one marked “First”, then the largest percentage. Whatever remains is shown as left over.
+- Fractional shares are rounded down to four decimals.
+- Only listings in USD and CAD are supported.
 
-To learn more about Next.js, take a look at the following resources:
+## Prices
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+[`functions/api/quote.ts`](functions/api/quote.ts) gets prices from Yahoo Finance. Set `TWELVE_DATA_API_KEY` in Cloudflare Pages to use Twelve Data as a backup for US listings. [`functions/api/fx.ts`](functions/api/fx.ts) gets the daily USD to CAD rate from Frankfurter. Both are cached for five minutes.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploy
 
-## Deploy on Vercel
+Cloudflare Pages, with build command `pnpm build` and output directory `dist`. `vercel.json` stops Vercel from building this version, so the old site stays up until it is redirected.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+It is an estimate, not investment advice.
