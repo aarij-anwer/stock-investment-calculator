@@ -48,6 +48,14 @@ const PRESETS: Record<
   ], // your original default
 };
 
+const DEFAULT_AMOUNT = 750;
+
+/** Reads ?amount=, falling back to the default when it is missing or invalid. */
+function parseAmount(param: string | null): number {
+  const parsed = Math.round(Number(param));
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_AMOUNT;
+}
+
 // Helper to load custom portfolio from localStorage
 function loadCustomPortfolio(): {
   rows: Row[];
@@ -75,7 +83,9 @@ function PortfolioContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [amount, setAmount] = useState<number>(750);
+  const [amount, setAmount] = useState<number>(() =>
+    parseAmount(searchParams.get('amount'))
+  );
   const {
     rate: usdToCad,
     loading: fxLoading,
@@ -129,7 +139,7 @@ function PortfolioContent() {
   const [prioritizeIdx, setPrioritizeIdx] =
     useState<number>(getInitialPriority);
   const [saveMessage, setSaveMessage] = useState<string>('');
-  const [fractional, setFractional] = useState<boolean>(false);
+  const [fractional, setFractional] = useState<boolean>(true);
 
   const { fetchStatuses } = useQuoteResolver(rows, setRows);
 
@@ -172,6 +182,14 @@ function PortfolioContent() {
     }
   }
 
+  // Keep the amount in the URL so switching strategy doesn't drop it
+  function pushStrategy(preset: string) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('strategy', preset.toLowerCase());
+    params.set('amount', String(amount));
+    router.push(`?${params}`, { scroll: false });
+  }
+
   function applyPreset(
     preset: 'Aggressive' | 'Balanced' | 'Defensive' | 'Custom'
   ) {
@@ -184,7 +202,7 @@ function PortfolioContent() {
       if (saved) {
         setRows(saved.rows);
         setPrioritizeIdx(saved.prioritizeIdx);
-        router.push(`?strategy=${preset.toLowerCase()}`, { scroll: false });
+        pushStrategy(preset);
         return;
       }
     }
@@ -193,7 +211,7 @@ function PortfolioContent() {
     const next = PRESETS[preset].map((r) => ({ ...r }));
     setRows(next);
     // Update URL with strategy query param
-    router.push(`?strategy=${preset.toLowerCase()}`, { scroll: false });
+    pushStrategy(preset);
   }
 
   return (
@@ -248,14 +266,18 @@ function PortfolioContent() {
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="flex flex-col gap-2">
-              <label className="text-sm text-neutral-700 dark:text-neutral-300">
-                Monthly Budget (CAD)
+              <label
+                htmlFor="amount"
+                className="text-sm text-neutral-700 dark:text-neutral-300"
+              >
+                Amount (CAD)
               </label>
               <div className="relative w-full rounded-lg border border-neutral-300 dark:border-neutral-600 p-2 flex items-center">
                 <span className="text-neutral-900 dark:text-neutral-100">
                   $
                 </span>
                 <NumericInput
+                  id="amount"
                   step={1}
                   min={0}
                   value={amount}
