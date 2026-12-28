@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AllocationResult,
   Currency,
@@ -175,7 +174,8 @@ export function useDebounced<T>(value: T, delay = 400): T {
 export function useFxRate(initial = 1.4) {
   const [rate, setRate] = useState(initial);
   const [provider, setProvider] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  // Only true until the first attempt finishes, not on each poll
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let mounted = true;
@@ -183,7 +183,6 @@ export function useFxRate(initial = 1.4) {
     const fetchFx = async () => {
       try {
         if (!mounted) return;
-        setLoading(true);
         const res = await fetch('/api/fx?base=USD&quote=CAD', {
           cache: 'no-store',
         });
@@ -211,132 +210,119 @@ export function useFxRate(initial = 1.4) {
   return { rate, provider, loading, setRate };
 }
 
-/**
- * Resolve quotes for current rows. Keeps a status per row.
- * IMPORTANT: This hook does not reference any outer `rows` variable.
- */
-export function useQuoteResolver(
-  rows: Row[],
-  setRows: Dispatch<SetStateAction<Row[]>>
-) {
-  const [fetchStatuses, setFetchStatuses] = useState<FetchState[]>([]);
+type Quote =
+  | {
+      status: 'ok';
+      price: number;
+      currency?: Currency;
+      resolved?: string;
+      fetchedAt: number;
+    }
+  | { status: 'error' };
 
-  // Keep statuses array length aligned with rows (preserve existing statuses)
-  useEffect(() => {
-    setFetchStatuses((prev) => {
-      if (prev.length === rows.length) return prev;
-      const next = prev.slice(0, rows.length);
-      while (next.length < rows.length) next.push('idle');
-      return next;
+const QUOTE_TTL_MS = 5 * 60 * 1000;
+const QUOTE_TIMEOUT_MS = 30 * 1000;
+
+async function fetchQuote(symbol: string): Promise<Quote> {
+  try {
+    const res = await fetch(`/api/quote?symbol=${encodeURIComponent(symbol)}`, {
+      signal: AbortSignal.timeout(QUOTE_TIMEOUT_MS),
     });
-  }, [rows.length]);
+    if (!res.ok) return { status: 'error' };
+    const { price, currency, resolved } = (await res.json()) as {
+      resolved?: string;
+      price?: number;
+      currency?: Currency;
+    };
+    if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
+      return { status: 'error' };
+    }
+    return { status: 'ok', price, currency, resolved, fetchedAt: Date.now() };
+  } catch {
+    return { status: 'error' };
+  }
+}
 
-  const symbols = useMemo(() => rows.map((r) => r.symbol || ''), [rows]);
-  const debouncedSymbols = useDebounced(symbols, 400);
-  const triggerKey = useMemo(
-    () => debouncedSymbols.map((s) => s.trim().toUpperCase()).join('|'),
-    [debouncedSymbols]
+/**
+ * Prices for the current rows. Quotes are kept by symbol rather than by row, so
+ * a slow response can't end up on a different holding after the rows change.
+ */
+export function useQuotes(rows: Row[]) {
+  const [quotes, setQuotes] = useState<Record<string, Quote>>({});
+  const quotesRef = useRef(quotes);
+  const inFlight = useRef(new Set<string>());
+
+  const update = useCallback(
+    (change: (prev: Record<string, Quote>) => Record<string, Quote>) => {
+      quotesRef.current = change(quotesRef.current);
+      setQuotes(quotesRef.current);
+    },
+    []
   );
 
+  const load = useCallback(
+    async (symbol: string) => {
+      const known = quotesRef.current[symbol];
+      const fresh =
+        known?.status === 'ok' && Date.now() - known.fetchedAt < QUOTE_TTL_MS;
+      if (fresh || inFlight.current.has(symbol)) return;
+
+      inFlight.current.add(symbol);
+      if (known) {
+        // Go back to loading instead of showing an old price or error
+        update((prev) => {
+          const next = { ...prev };
+          delete next[symbol];
+          return next;
+        });
+      }
+      const quote = await fetchQuote(symbol);
+      inFlight.current.delete(symbol);
+      update((prev) => ({ ...prev, [symbol]: quote }));
+    },
+    [update]
+  );
+
+  const symbolKey = [...new Set(rows.map((r) => normalizeSymbol(r.symbol)))]
+    .filter(Boolean)
+    .join('|');
+  const debouncedKey = useDebounced(symbolKey, 400);
+
   useEffect(() => {
-    let cancelled = false;
+    if (debouncedKey) debouncedKey.split('|').forEach(load);
+  }, [debouncedKey, load]);
 
-    async function resolveAt(i: number, rawSym: string) {
-      const clean = normalizeSymbol(rawSym);
-
-      // Empty symbol → clear row fields
-      if (!clean) {
-        if (cancelled) return;
-        setRows((prev) => {
-          const copy = [...prev];
-          if (copy[i]) {
-            copy[i] = {
-              ...copy[i],
-              resolved: undefined,
-              currency: undefined,
-              price: undefined,
-            };
-          }
-          return copy;
-        });
-        setFetchStatuses((prev) => {
-          const next = [...prev];
-          next[i] = 'idle';
-          return next;
-        });
-        return;
-      }
-
-      try {
-        if (cancelled) return;
-        setFetchStatuses((prev) => {
-          const next = [...prev];
-          next[i] = 'loading';
-          return next;
-        });
-
-        const res = await fetch(
-          `/api/quote?symbol=${encodeURIComponent(clean)}`
-        );
-        if (!res.ok) throw new Error('quote not found');
-        const data = (await res.json()) as {
-          resolved?: string;
-          price?: number;
-          currency?: Currency;
+  const pricedRows = useMemo(
+    () =>
+      rows.map((r) => {
+        const quote = quotes[normalizeSymbol(r.symbol)];
+        const ok = quote?.status === 'ok' ? quote : undefined;
+        return {
+          ...r,
+          price: ok?.price,
+          currency: ok?.currency,
+          resolved: ok?.resolved,
         };
+      }),
+    [rows, quotes]
+  );
 
-        if (cancelled) return;
-        setRows((prev) => {
-          const copy = [...prev];
-          if (copy[i]) {
-            copy[i] = {
-              ...copy[i],
-              symbol: clean,
-              resolved: data.resolved,
-              price: typeof data.price === 'number' ? data.price : undefined,
-              currency: data.currency,
-            };
-          }
-          return copy;
-        });
-        setFetchStatuses((prev) => {
-          const next = [...prev];
-          next[i] = 'ok';
-          return next;
-        });
-      } catch {
-        if (cancelled) return;
-        setRows((prev) => {
-          const copy = [...prev];
-          if (copy[i]) {
-            copy[i] = {
-              ...copy[i],
-              resolved: undefined,
-              price: undefined,
-              currency: undefined,
-            };
-          }
-          return copy;
-        });
-        setFetchStatuses((prev) => {
-          const next = [...prev];
-          next[i] = 'error';
-          return next;
-        });
-      }
-    }
+  const fetchStatuses = useMemo(
+    () =>
+      rows.map((r): FetchState => {
+        const symbol = normalizeSymbol(r.symbol);
+        return symbol ? (quotes[symbol]?.status ?? 'loading') : 'idle';
+      }),
+    [rows, quotes]
+  );
 
-    // Kick off all resolutions in parallel
-    (async () => {
-      await Promise.all(debouncedSymbols.map((sym, i) => resolveAt(i, sym)));
-    })();
+  const retry = () =>
+    symbolKey
+      .split('|')
+      .filter((symbol) => quotes[symbol]?.status === 'error')
+      .forEach(load);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [triggerKey, setRows]);
-
-  return { fetchStatuses, setFetchStatuses };
+  return { pricedRows, fetchStatuses, retry };
 }
 
 /* ---------------------------- Memoized helpers --------------------------- */
@@ -352,7 +338,6 @@ export function useAllocation(
   prioritize?: string,
   fractional = false
 ) {
-  console.log(tickerInputs);
   return useMemo(() => {
     if (!tickerInputs || tickerInputs.length === 0 || amountCad <= 0)
       return null;

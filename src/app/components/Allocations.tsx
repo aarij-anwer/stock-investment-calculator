@@ -4,6 +4,7 @@ import React from 'react';
 import type { Row } from '@/lib/types';
 import NumericInput from './NumericInput';
 import RemoveIcon from './RemoveIcon';
+import Spinner from './Spinner';
 
 /* ---------- Types ---------- */
 type Status = 'idle' | 'loading' | 'ok' | 'error';
@@ -88,7 +89,7 @@ export default function Allocations({
                 status === 'ok'
                   ? r.currency || ''
                   : status === 'loading'
-                  ? '…'
+                  ? <Spinner />
                   : status === 'error'
                   ? '—'
                   : '';
@@ -99,7 +100,7 @@ export default function Allocations({
                     ? r.price.toFixed(2)
                     : ''
                   : status === 'loading'
-                  ? '…'
+                  ? <Spinner />
                   : status === 'error'
                   ? '—'
                   : '';
@@ -113,8 +114,8 @@ export default function Allocations({
                       onClick={(e) => e.currentTarget.select()}
                       className={
                         disabled
-                          ? 'w-24 text-center p-2 border border-transparent bg-transparent text-neutral-900 dark:text-neutral-100'
-                          : 'w-24 sm:w-full text-center rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-400 p-2'
+                          ? 'uppercase w-24 text-center p-2 border border-transparent bg-transparent text-neutral-900 dark:text-neutral-100'
+                          : 'uppercase placeholder:normal-case w-24 sm:w-full text-center rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-400 p-2'
                       }
                       placeholder="e.g., SPUS"
                       readOnly={disabled}
