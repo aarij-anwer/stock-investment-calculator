@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Spinner from './Spinner';
 
 type Allocation = null | {
   shares: Record<string, number>;
@@ -10,12 +11,20 @@ type Allocation = null | {
 
 export default function SharesToPurchase({
   allocation,
+  symbols,
+  loading,
+  failedSymbols,
+  onRetry,
   cadPriceOf,
   amount,
   fractional,
   setFractional,
 }: {
   allocation: Allocation;
+  symbols: string[];
+  loading: boolean;
+  failedSymbols: string[];
+  onRetry: () => void;
   cadPriceOf: (sym: string) => number;
   amount: number;
   fractional: boolean;
@@ -27,9 +36,28 @@ export default function SharesToPurchase({
         Shares to Purchase
       </h3>
 
-      {!allocation ? (
+      <p role="status" className="sr-only">
+        {loading ? 'Loading prices' : ''}
+      </p>
+
+      {!loading && failedSymbols.length > 0 ? (
+        <div role="alert" className="text-neutral-700 dark:text-neutral-300">
+          <p>
+            Couldn’t get a price for{' '}
+            <strong>{failedSymbols.join(', ')}</strong>, so there’s no split to
+            show yet. Check the symbol or try again.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-3 px-4 py-2 rounded-md border border-neutral-300 dark:border-neutral-600 hover:bg-neutral-50 dark:hover:bg-neutral-800/60 cursor-pointer"
+          >
+            Try again
+          </button>
+        </div>
+      ) : !loading && !allocation ? (
         <p className="text-neutral-600 dark:text-neutral-300">
-          Enter at least one valid symbol and wait for its price to load.
+          Enter an amount and at least one symbol.
         </p>
       ) : (
         <div className="overflow-x-auto border border-neutral-200 dark:border-neutral-700 rounded-lg">
@@ -43,8 +71,9 @@ export default function SharesToPurchase({
             </thead>
 
             <tbody className="bg-white dark:bg-neutral-900">
-              {Object.entries(allocation.shares as Record<string, number>).map(
-                ([sym, qty], i) => {
+              {(loading ? symbols : Object.keys(allocation!.shares)).map(
+                (sym, i) => {
+                  const qty = loading ? 0 : allocation!.shares[sym];
                   const cost = qty * cadPriceOf(sym);
                   const displayQty = fractional ? qty.toFixed(2) : qty;
                   return (
@@ -59,8 +88,8 @@ export default function SharesToPurchase({
                       ].join(' ')}
                     >
                       <Td>{sym}</Td>
-                      <Td>{displayQty}</Td>
-                      <Td>${cost.toFixed(2)}</Td>
+                      <Td>{loading ? <Spinner /> : displayQty}</Td>
+                      <Td>{loading ? <Spinner /> : `$${cost.toFixed(2)}`}</Td>
                     </tr>
                   );
                 }
@@ -79,14 +108,22 @@ export default function SharesToPurchase({
                 <Td className="font-medium text-left">Total spent</Td>
                 <Td>&nbsp;</Td>
                 <Td className="text-right font-medium">
-                  ${allocation.spent.toFixed(2)} CAD
+                  {loading ? (
+                    <Spinner />
+                  ) : (
+                    `$${allocation!.spent.toFixed(2)} CAD`
+                  )}
                 </Td>
               </tr>
               <tr className="border-t border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800">
                 <Td className="font-medium text-left">Leftover</Td>
                 <Td>&nbsp;</Td>
                 <Td className="text-right font-medium">
-                  ${allocation.leftover.toFixed(2)} CAD
+                  {loading ? (
+                    <Spinner />
+                  ) : (
+                    `$${allocation!.leftover.toFixed(2)} CAD`
+                  )}
                 </Td>
               </tr>
             </tfoot>

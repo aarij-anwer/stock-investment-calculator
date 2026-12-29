@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Row } from '@/lib/types';
 import {
   useFxRate,
-  useQuoteResolver,
+  useQuotes,
+  normalizeSymbol,
   useTickerInputs,
   useAllocation,
   totalWeight,
@@ -141,7 +142,7 @@ function PortfolioContent() {
   const [saveMessage, setSaveMessage] = useState<string>('');
   const [fractional, setFractional] = useState<boolean>(true);
 
-  const { fetchStatuses } = useQuoteResolver(rows, setRows);
+  const { pricedRows, fetchStatuses, retry } = useQuotes(rows);
 
   const effectivePrioritize = useMemo(() => {
     const sym =
@@ -151,7 +152,7 @@ function PortfolioContent() {
     return sym;
   }, [rows, prioritizeIdx]);
 
-  const tickerInputs = useTickerInputs(rows);
+  const tickerInputs = useTickerInputs(pricedRows);
   const allocation = useAllocation(
     amount,
     usdToCad,
@@ -160,10 +161,23 @@ function PortfolioContent() {
     fractional
   );
 
+  // A split across only some of the holdings would be wrong, so wait for them all
+  const failedSymbols = [
+    ...new Set(
+      rows
+        .filter((_, i) => fetchStatuses[i] === 'error')
+        .map((r) => normalizeSymbol(r.symbol))
+    ),
+  ];
+  const loadingPrices =
+    amount > 0 &&
+    (fetchStatuses.includes('loading') ||
+      (fxLoading && fetchStatuses.includes('ok')));
+
   const totalWeightPct = useMemo(() => Math.round(totalWeight(rows)), [rows]);
   const cadPriceOf = useMemo(
-    () => cadPriceLookup(rows, usdToCad),
-    [rows, usdToCad]
+    () => cadPriceLookup(pricedRows, usdToCad),
+    [pricedRows, usdToCad]
   );
 
   function saveCustomPortfolio() {
@@ -375,7 +389,7 @@ function PortfolioContent() {
               usdToCad={usdToCad}
               fxLoading={fxLoading}
               setUsdToCad={setUsdToCad}
-              rows={rows}
+              rows={pricedRows}
               setRows={setRows}
               prioritizeIdx={prioritizeIdx}
               setPrioritizeIdx={setPrioritizeIdx}
@@ -423,6 +437,14 @@ function PortfolioContent() {
         <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-lg p-4 shadow-sm">
           <SharesToPurchase
             allocation={allocation}
+            symbols={[
+              ...new Set(
+                rows.map((r) => normalizeSymbol(r.symbol)).filter(Boolean)
+              ),
+            ]}
+            loading={loadingPrices}
+            failedSymbols={failedSymbols}
+            onRetry={retry}
             cadPriceOf={cadPriceOf}
             amount={amount}
             fractional={fractional}
