@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Smart Portfolio Allocator
 
-## Getting Started
+**Try it: [smart-portfolio-allocator.vercel.app](https://smart-portfolio-allocator.vercel.app/)**
 
-First, run the development server:
+Enter an amount in Canadian dollars, pick a strategy, and see how many shares of each ETF to buy at current prices. US prices are converted to CAD.
+
+It is for information only, not financial advice.
+
+## Strategies
+
+| Strategy | Mix |
+| --- | --- |
+| Aggressive | SPTE 40%, SPUS 40%, SPWO 10%, SPRE 10% |
+| Balanced | SPUS 40%, SPWO 25%, SPTE 20%, SPRE 15% |
+| Defensive | SPSK 40%, SPRE 40%, SPUS 15%, SPTE 5% |
+| Custom | Your own mix of up to 10 symbols |
+
+A saved Custom mix is kept in your browser's local storage.
+
+## Linking to it
+
+| Parameter | Example | Effect |
+| --- | --- | --- |
+| `amount` | `?amount=5000` | Fills in the amount in CAD. Defaults to 750 if missing or invalid. |
+| `strategy` | `?strategy=balanced` | Picks the strategy. Defaults to `aggressive`. |
+
+The [RRSP Refund Calculator](https://rrsptopup.pages.dev/) ([source](https://github.com/aarij-anwer/rrsp-refund-calculator)) uses `amount` to pass a tax refund here.
+
+## Run it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open [localhost:3000](http://localhost:3000). `npm run build` makes a production build, and `npm run lint` checks the code.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+No API keys are needed. These optional ones, set in `.env.local`, add backup price sources:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `TWELVE_DATA_API_KEY`
+- `ALPHA_VANTAGE_API_KEY`
 
-## Learn More
+## How it works
 
-To learn more about Next.js, take a look at the following resources:
+- **Fractional shares** (the default) split the amount exactly by weight.
+- **Whole shares** round each holding down, then spend what's left on more shares, starting with the priority holding.
+- **Prices** come from Yahoo Finance, falling back to Stooq, Twelve Data, Alpha Vantage and Investing.com. They are cached for 5 minutes and may be delayed. No split is shown until every holding has a price.
+- **The exchange rate** comes from Frankfurter, falling back to exchangerate.host. If both fail, the page uses 1.40.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+A symbol with no suffix is tried as a US listing first, then on Canadian exchanges. Add the suffix to choose one, such as `BTCC.TO`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The allocation logic is in [`src/lib/alloc.ts`](src/lib/alloc.ts), and the price and exchange rate lookups are in [`src/app/api`](src/app/api).
